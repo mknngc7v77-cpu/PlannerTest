@@ -1,8 +1,8 @@
 /* Werkstatt-Planer – Service Worker (100 % relative Pfade, Offline-First) */
 'use strict';
 
-const CACHE_NAME = 'werkstatt-planer-v1';
-const FONT_CACHE = 'werkstatt-planer-fonts-v1';
+const CACHE_NAME = 'werkstatt-planer-v2';
+const FONT_CACHE = 'werkstatt-planer-fonts-v2';
 
 const CORE_ASSETS = [
   './',
@@ -15,6 +15,7 @@ const CORE_ASSETS = [
   './js/art.js',
   './js/ui.js',
   './js/forms.js',
+  './js/harada.js',
   './js/planner.js',
   './js/goals.js',
   './js/stats.js',

@@ -1,4 +1,4 @@
-/* Werkstatt-Planer – Formulare (Aufgabe, Ziel, Sperrblock) & globale Schnellerfassung */
+/* Werkstatt-Planer – Formulare (Aufgabe, Ziel, Sperrblock) & Schnellerfassung */
 (function (WP) {
   'use strict';
 
@@ -10,35 +10,47 @@
 
   Forms.goalOptions = function (selectedId, opts) {
     opts = opts || {};
-    let html = opts.noNone ? '' : '<option value="">Ohne Ziel (unabhängig)</option>';
+    let html = opts.noNone ? '' : '<option value="">Ohne Ziel</option>';
     Store.l1Goals(false).forEach((g) => {
-      html += '<option value="' + g.id + '"' + (g.id === selectedId ? ' selected' : '') + '>● ' + U.esc(short(g.title, 58)) + '</option>';
+      const pTag = g.priority != null ? '#' + g.priority + ' ' : '';
+      html += '<option value="' + g.id + '"' + (g.id === selectedId ? ' selected' : '') + '>' + pTag + U.esc(short(g.title, 54)) + '</option>';
       Store.childGoals(g.id, false).forEach((c) => {
-        html += '<option value="' + c.id + '"' + (c.id === selectedId ? ' selected' : '') + '>\u2003↳ ' + U.esc(short(c.title, 54)) + '</option>';
+        html += '<option value="' + c.id + '"' + (c.id === selectedId ? ' selected' : '') + '>\u2003↳ ' + U.esc(short(c.title, 50)) + '</option>';
       });
     });
     const sel = Store.getGoal(selectedId);
-    if (sel && sel.status === 'archived') html += '<option value="' + sel.id + '" selected>(archiviert) ' + U.esc(short(sel.title, 50)) + '</option>';
+    if (sel && (sel.status === 'archived' || sel.completed)) {
+      html += '<option value="' + sel.id + '" selected>(' + (sel.completed ? 'erledigt' : 'archiviert') + ') ' + U.esc(short(sel.title, 46)) + '</option>';
+    }
     return html;
   };
+
+  function taskSwatchesHTML(selectedKey) {
+    const autoBtn = '<button type="button" class="swatch swatch-sm swatch-auto' + (!selectedKey ? ' on' : '') + '" data-tcolor="" title="Farbe vom Ziel" aria-label="Farbe vom Ziel"><span>Auto</span></button>';
+    return autoBtn + Store.PALETTE_ORDER.map((k) => {
+      const p = Store.PALETTE[k];
+      return '<button type="button" class="swatch swatch-sm' + (k === selectedKey ? ' on' : '') + '" data-tcolor="' + k + '" title="' + p.name + '" aria-label="' + p.name + '" style="--c:' + p.base + ';--l:' + p.light + '"><span></span></button>';
+    }).join('');
+  }
 
   /* ================= Aufgabe ================= */
   Forms.taskForm = function (container, tpl, opts) {
     opts = opts || {};
     const isEdit = !!tpl;
     const t = tpl || {
-      title: '', notes: '', durationMinutes: 30, goalId: opts.presetGoalId || null,
+      title: '', notes: '', durationMinutes: 30, goalId: opts.presetGoalId || null, colorKey: null,
       kind: 'single', scheduleType: 'unscheduled', fixedDays: [], fixedStartMinutes: 18 * 60, weeklyTargetCount: 3
     };
     let duration = t.durationMinutes;
     let quota = t.weeklyTargetCount || 3;
+    let taskColorKey = t.colorKey || null;
     const startDefault = t.fixedStartMinutes != null ? t.fixedStartMinutes : (opts.placeAt ? opts.placeAt.start : 18 * 60);
     const daysDefault = t.fixedDays && t.fixedDays.length ? t.fixedDays : (opts.placeAt ? [U.weekdayMon0(opts.placeAt.date)] : []);
 
     container.innerHTML =
       '<form class="form" novalidate autocomplete="off">' +
         '<label class="field"><span class="label">Titel</span>' +
-          '<input class="input" name="title" type="text" maxlength="300" enterkeyhint="done" placeholder="z. B. Lernmodul durcharbeiten" value="' + U.esc(t.title) + '"></label>' +
+          '<input class="input" name="title" type="text" maxlength="300" enterkeyhint="done" placeholder="Aufgabe…" value="' + U.esc(t.title) + '"></label>' +
         '<div class="field"><span class="label">Dauer <b class="dur-val">' + U.fmtDuration(duration) + '</b></span>' +
           '<div class="dur-row"><div class="chips dur-chips">' +
             DUR_CHIPS.map((m) => '<button type="button" class="chip' + (m === duration ? ' on' : '') + '" data-dur="' + m + '">' + U.fmtDurShort(m) + '</button>').join('') +
@@ -46,29 +58,30 @@
           '<div class="stepper"><button type="button" class="step-btn" data-step="-15" aria-label="15 Minuten weniger">−</button><button type="button" class="step-btn" data-step="15" aria-label="15 Minuten mehr">+</button></div></div>' +
         '</div>' +
         '<label class="field"><span class="label">Ziel</span><select class="input" name="goalId">' + Forms.goalOptions(t.goalId) + '</select></label>' +
+        '<div class="field"><span class="label">Farbe <i class="tcolor-name">' + (taskColorKey && Store.PALETTE[taskColorKey] ? Store.PALETTE[taskColorKey].name : 'Vom Ziel') + '</i></span>' +
+          '<div class="swatches swatches-wrap">' + taskSwatchesHTML(taskColorKey) + '</div>' +
+        '</div>' +
         '<div class="field"><span class="label">Art</span>' +
           UI.segmented('kind', [{ value: 'single', label: 'Einzeln' }, { value: 'recurring', label: 'Regelmäßig' }], t.kind) + '</div>' +
         '<div class="sub-box rec-box"' + (t.kind === 'recurring' ? '' : ' hidden') + '>' +
-          UI.segmented('sched', [{ value: 'fixed', label: 'Feste Uhrzeit + Tage' }, { value: 'weekly_quota', label: 'Flexibel ×/Woche' }], t.scheduleType === 'fixed' ? 'fixed' : 'weekly_quota', 'seg-small') +
+          UI.segmented('sched', [{ value: 'fixed', label: 'Feste Zeit' }, { value: 'weekly_quota', label: '×/Woche' }], t.scheduleType === 'fixed' ? 'fixed' : 'weekly_quota', 'seg-small') +
           '<div class="fixed-box"' + (t.scheduleType === 'fixed' ? '' : ' hidden') + '>' +
-            '<span class="label">Wochentage</span>' + UI.dayChips('fixed', daysDefault) +
+            UI.dayChips('fixed', daysDefault) +
             '<label class="field inline"><span class="label">Beginn</span><select class="input input-time" name="fixedStart">' + U.timeOptions(U.snap(startDefault)) + '</select></label>' +
-            '<p class="hint">' + Art.icon('anchor') + ' Erscheint automatisch an diesen Tagen auf der Zeitleiste.</p>' +
           '</div>' +
           '<div class="quota-box"' + (t.scheduleType === 'fixed' ? ' hidden' : '') + '>' +
             '<div class="quota-row"><button type="button" class="step-btn" data-q="-1" aria-label="weniger">−</button>' +
-            '<span class="quota-val"><b>' + quota + '×</b> pro Woche</span>' +
+            '<span class="quota-val"><b>' + quota + '×</b> / Woche</span>' +
             '<button type="button" class="step-btn" data-q="1" aria-label="mehr">+</button></div>' +
-            '<p class="hint">Erscheint jede Kalenderwoche (Mo–So) als stapelbarer Chip im Baukasten.</p>' +
           '</div>' +
         '</div>' +
-        '<label class="field"><span class="label">Notizen <i>(optional)</i></span><textarea class="input" name="notes" rows="2" maxlength="4000">' + U.esc(t.notes || '') + '</textarea></label>' +
-        (opts.placeAt ? '<p class="hint place-hint">' + Art.icon('clock') + ' Wird direkt am ' + U.fmtDateMedium(opts.placeAt.date) + ' um ' + U.fmtTime(opts.placeAt.start) + ' platziert.</p>' : '') +
-        '<div class="form-actions"><button type="submit" class="btn btn-primary btn-block">' + (isEdit ? 'Speichern' : 'Aufgabe anlegen') + '</button></div>' +
+        '<label class="field"><span class="label">Notizen</span><textarea class="input" name="notes" rows="2" maxlength="4000" placeholder="Optional…">' + U.esc(t.notes || '') + '</textarea></label>' +
+        (opts.placeAt ? '<p class="hint">' + Art.icon('clock') + ' ' + U.fmtDateMedium(opts.placeAt.date) + ', ' + U.fmtTime(opts.placeAt.start) + '</p>' : '') +
+        '<div class="form-actions"><button type="submit" class="btn btn-primary btn-block">' + (isEdit ? 'Speichern' : 'Anlegen') + '</button></div>' +
         (isEdit ? '<div class="form-secondary">' +
           (t.archived
-            ? '<button type="button" class="btn btn-ghost" data-act="unarchive">' + Art.icon('restore') + ' Reaktivieren</button>'
-            : '<button type="button" class="btn btn-ghost" data-act="archive">' + Art.icon('archive') + ' Archivieren</button>') +
+            ? '<button type="button" class="btn btn-ghost" data-act="unarchive">' + Art.icon('restore') + ' Aktivieren</button>'
+            : '<button type="button" class="btn btn-ghost" data-act="archive">' + Art.icon('archive') + ' Archiv</button>') +
           '<button type="button" class="btn btn-ghost btn-danger-text" data-act="delete">' + Art.icon('trash') + ' Löschen</button></div>' : '') +
       '</form>';
 
@@ -88,6 +101,13 @@
       quota = U.clamp(quota + Number(b.dataset.q), 1, 21);
       form.querySelector('.quota-val b').textContent = quota + '×';
     }));
+    form.querySelector('.swatches').addEventListener('click', (e) => {
+      const s = e.target.closest('[data-tcolor]');
+      if (!s) return;
+      taskColorKey = s.dataset.tcolor || null;
+      U.$$('[data-tcolor]', form).forEach((x) => x.classList.toggle('on', x === s));
+      form.querySelector('.tcolor-name').textContent = taskColorKey ? Store.PALETTE[taskColorKey].name : 'Vom Ziel';
+    });
     UI.bindSegmented(form, 'kind', (v) => { form.querySelector('.rec-box').hidden = v !== 'recurring'; });
     UI.bindSegmented(form, 'sched', (v) => {
       form.querySelector('.fixed-box').hidden = v !== 'fixed';
@@ -104,6 +124,7 @@
         title: form.title.value,
         notes: form.notes.value,
         goalId: form.goalId.value || null,
+        colorKey: taskColorKey,
         durationMinutes: duration,
         kind: kind,
         scheduleType: kind === 'single' ? 'unscheduled' : sched,
@@ -123,19 +144,19 @@
         if (!b) return;
         if (b.dataset.act === 'archive') {
           Store.archiveTemplate(t.id, true);
-          UI.toast('Aufgabe archiviert', { action: { label: 'Rückgängig', fn: () => Store.archiveTemplate(t.id, false) } });
+          UI.toast('Archiviert', { action: { label: 'Rückgängig', fn: () => Store.archiveTemplate(t.id, false) } });
           if (opts.onDone) opts.onDone();
         } else if (b.dataset.act === 'unarchive') {
           Store.archiveTemplate(t.id, false);
-          UI.toast('Aufgabe reaktiviert');
+          UI.toast('Reaktiviert');
           if (opts.onDone) opts.onDone();
         } else if (b.dataset.act === 'delete') {
           const ok = await UI.confirm({
             title: 'Aufgabe löschen?',
-            message: '„' + U.esc(t.title) + '“ und alle noch offenen Blöcke werden entfernt. Erledigte Blöcke bleiben in der Bilanz erhalten.',
-            confirmText: 'Endgültig löschen', danger: true
+            message: '„' + U.esc(t.title) + '“ und offene Blöcke werden entfernt.',
+            confirmText: 'Löschen', danger: true
           });
-          if (ok) { Store.deleteTemplate(t.id); UI.toast('Aufgabe gelöscht'); if (opts.onDone) opts.onDone(); }
+          if (ok) { Store.deleteTemplate(t.id); UI.toast('Gelöscht'); if (opts.onDone) opts.onDone(); }
         }
       });
     }
@@ -147,33 +168,33 @@
     opts = opts || {};
     const isEdit = !!goal;
     const g = goal || { title: '', description: '', targetDate: null, parentId: opts.presetParentId || null, colorKey: nextFreeColor(), status: 'active' };
-    const hasChildren = isEdit && Store.childGoals(g.id, true).length > 0;
+    const hasChildren = isEdit && Store.childGoals(g.id, true, true).length > 0;
     let colorKey = g.colorKey;
 
-    const parentOpts = '<option value="">Ziel 1. Ordnung (eigene Farbe)</option>' +
+    const parentOpts = '<option value="">Ziel 1. Ordnung</option>' +
       Store.l1Goals(false).filter((p) => p.id !== g.id).map((p) =>
-        '<option value="' + p.id + '"' + (p.id === g.parentId ? ' selected' : '') + '>Unterziel von: ' + U.esc(short(p.title, 50)) + '</option>').join('');
+        '<option value="' + p.id + '"' + (p.id === g.parentId ? ' selected' : '') + '>↳ ' + U.esc(short(p.title, 50)) + '</option>').join('');
 
     container.innerHTML =
       '<form class="form" novalidate autocomplete="off">' +
-        '<label class="field"><span class="label">Ziel – SMART formuliert</span>' +
-          '<textarea class="input input-serif" name="title" rows="3" maxlength="600" placeholder="Bis zum … erreiche ich messbar …">' + U.esc(g.title) + '</textarea></label>' +
-        '<p class="hint smart-hint"><b>S</b>pezifisch · <b>M</b>essbar · <b>A</b>ttraktiv · <b>R</b>ealistisch · <b>T</b>erminiert</p>' +
-        '<label class="field"><span class="label">Beschreibung <i>(optional)</i></span><textarea class="input" name="description" rows="2" maxlength="4000">' + U.esc(g.description || '') + '</textarea></label>' +
-        '<label class="field"><span class="label">Zieldatum <i>(optional)</i></span><input class="input" type="date" name="targetDate" value="' + (g.targetDate || '') + '"></label>' +
-        '<label class="field"><span class="label">Ebene</span><select class="input" name="parentId"' + (hasChildren ? ' disabled' : '') + '>' + parentOpts + '</select>' +
-          (hasChildren ? '<span class="hint">Hat eigene Unterziele – bleibt Ziel 1. Ordnung.</span>' : '') + '</label>' +
-        '<div class="field color-field"><span class="label">Farbfamilie</span><div class="swatches">' +
+        '<label class="field"><span class="label">Ziel (SMART)</span>' +
+          '<textarea class="input input-serif" name="title" rows="3" maxlength="600" placeholder="Bis zum … erreiche ich …">' + U.esc(g.title) + '</textarea></label>' +
+        '<label class="field"><span class="label">Notizen</span><textarea class="input" name="description" rows="2" maxlength="4000" placeholder="Optional…">' + U.esc(g.description || '') + '</textarea></label>' +
+        '<div class="field-row">' +
+          '<label class="field"><span class="label">Zieldatum</span><input class="input" type="date" name="targetDate" value="' + (g.targetDate || '') + '"></label>' +
+          '<label class="field"><span class="label">Ebene</span><select class="input" name="parentId"' + (hasChildren ? ' disabled' : '') + '>' + parentOpts + '</select></label>' +
+        '</div>' +
+        '<div class="field color-field"><span class="label">Farbe <i class="color-name">' + Store.PALETTE[colorKey].name + '</i></span><div class="swatches swatches-wrap">' +
           Store.PALETTE_ORDER.map((k) => {
             const p = Store.PALETTE[k];
-            return '<button type="button" class="swatch' + (k === colorKey ? ' on' : '') + '" data-color="' + k + '" aria-label="' + p.name + '" title="' + p.name + '" style="--c:' + p.base + ';--l:' + p.light + '"><span></span></button>';
-          }).join('') + '</div><span class="hint color-name">' + Store.PALETTE[colorKey].name + ' · Unterziele erhalten automatisch den helleren Ton.</span></div>' +
-        '<div class="field inherit-field" hidden><span class="label">Farbe</span><span class="hint inherit-hint"></span></div>' +
-        '<div class="form-actions"><button type="submit" class="btn btn-primary btn-block">' + (isEdit ? 'Speichern' : 'Ziel anlegen') + '</button></div>' +
+            return '<button type="button" class="swatch swatch-sm' + (k === colorKey ? ' on' : '') + '" data-color="' + k + '" aria-label="' + p.name + '" title="' + p.name + '" style="--c:' + p.base + ';--l:' + p.light + '"><span></span></button>';
+          }).join('') + '</div></div>' +
+        '<div class="field inherit-field" hidden><span class="hint inherit-hint"></span></div>' +
+        '<div class="form-actions"><button type="submit" class="btn btn-primary btn-block">' + (isEdit ? 'Speichern' : 'Anlegen') + '</button></div>' +
         (isEdit ? '<div class="form-secondary">' +
           (g.status === 'archived'
-            ? '<button type="button" class="btn btn-ghost" data-act="unarchive">' + Art.icon('restore') + ' Reaktivieren</button>'
-            : '<button type="button" class="btn btn-ghost" data-act="archive">' + Art.icon('archive') + ' Archivieren</button>') +
+            ? '<button type="button" class="btn btn-ghost" data-act="unarchive">' + Art.icon('restore') + ' Aktivieren</button>'
+            : '<button type="button" class="btn btn-ghost" data-act="archive">' + Art.icon('archive') + ' Archiv</button>') +
           '<button type="button" class="btn btn-ghost btn-danger-text" data-act="delete">' + Art.icon('trash') + ' Löschen</button></div>' : '') +
       '</form>';
 
@@ -186,7 +207,7 @@
       if (pid) {
         const p = Store.getGoal(pid);
         const pal = Store.PALETTE[p.colorKey];
-        inh.querySelector('.inherit-hint').innerHTML = '<span class="dot" style="background:' + pal.light + '"></span> Geerbter heller Ton von „' + U.esc(short(p.title, 40)) + '“ (' + pal.name + ')';
+        inh.querySelector('.inherit-hint').innerHTML = '<span class="dot" style="background:' + pal.light + '"></span> Erbt abgestuften Farbton (' + pal.name + ')';
       }
     };
     form.parentId.addEventListener('change', updateColorUI);
@@ -196,7 +217,7 @@
       if (!s) return;
       colorKey = s.dataset.color;
       U.$$('.swatch', form).forEach((x) => x.classList.toggle('on', x === s));
-      form.querySelector('.color-name').textContent = Store.PALETTE[colorKey].name + ' · Unterziele erhalten automatisch den helleren Ton.';
+      form.querySelector('.color-name').textContent = Store.PALETTE[colorKey].name;
     });
 
     form.addEventListener('submit', (e) => {
@@ -221,19 +242,19 @@
         if (!b) return;
         if (b.dataset.act === 'archive') {
           Store.archiveGoal(g.id, true);
-          UI.toast('Ziel archiviert', { action: { label: 'Rückgängig', fn: () => Store.archiveGoal(g.id, false) } });
+          UI.toast('Archiviert', { action: { label: 'Rückgängig', fn: () => Store.archiveGoal(g.id, false) } });
           if (opts.onDone) opts.onDone();
         } else if (b.dataset.act === 'unarchive') {
           Store.archiveGoal(g.id, false);
-          UI.toast('Ziel reaktiviert');
+          UI.toast('Reaktiviert');
           if (opts.onDone) opts.onDone();
         } else if (b.dataset.act === 'delete') {
           const ok = await UI.confirm({
             title: 'Ziel löschen?',
-            message: 'Verknüpfte Aufgaben und Blöcke bleiben erhalten und wandern zu „Ohne Ziel“.' + (hasChildren ? ' Unterziele werden zu Zielen 1. Ordnung.' : '') + ' Tipp: „Archivieren“ bewahrt die Bilanz.',
-            confirmText: 'Endgültig löschen', danger: true
+            message: 'Verknüpfte Aufgaben bleiben ohne Ziel erhalten.',
+            confirmText: 'Löschen', danger: true
           });
-          if (ok) { Store.deleteGoal(g.id); UI.toast('Ziel gelöscht'); if (opts.onDone) opts.onDone(); }
+          if (ok) { Store.deleteGoal(g.id); UI.toast('Gelöscht'); if (opts.onDone) opts.onDone(); }
         }
       });
     }
@@ -242,7 +263,7 @@
 
   function nextFreeColor() {
     const used = new Set(Store.l1Goals(false).map((g) => g.colorKey));
-    return Store.PALETTE_ORDER.find((k) => !used.has(k)) || 'indigo';
+    return Store.PALETTE_ORDER.find((k) => !used.has(k)) || 'deepTeal';
   }
 
   /* ================= Sperrblock ================= */
@@ -259,9 +280,9 @@
 
     container.innerHTML =
       '<form class="form" novalidate autocomplete="off">' +
-        '<label class="field"><span class="label">Bezeichnung</span><input class="input" name="title" type="text" maxlength="200" placeholder="z. B. Arbeit, Pendeln" value="' + U.esc(b.title) + '"></label>' +
-        '<div class="chips suggest">' + ['Arbeit', 'Hauptjob', 'Pendeln', 'Termin', 'Sport', 'Familie'].map((s) => '<button type="button" class="chip" data-s="' + s + '">' + s + '</button>').join('') + '</div>' +
-        '<div class="field"><span class="label">Wiederholung</span>' +
+        '<label class="field"><span class="label">Bezeichnung</span><input class="input" name="title" type="text" maxlength="200" placeholder="Arbeit, Pendeln…" value="' + U.esc(b.title) + '"></label>' +
+        '<div class="chips suggest">' + ['Arbeit', 'Pendeln', 'Termin', 'Sport', 'Familie'].map((s) => '<button type="button" class="chip" data-s="' + s + '">' + s + '</button>').join('') + '</div>' +
+        '<div class="field">' +
           UI.segmented('rec', [{ value: 'yes', label: 'Wöchentlich' }, { value: 'no', label: 'Einmalig' }], b.recurring ? 'yes' : 'no') + '</div>' +
         '<div class="sub-box days-box"' + (b.recurring ? '' : ' hidden') + '>' + UI.dayChips('blocked', b.days) + '</div>' +
         '<label class="field date-box"' + (b.recurring ? ' hidden' : '') + '><span class="label">Datum</span><input class="input" type="date" name="date" value="' + (b.date || U.todayISO()) + '"></label>' +
@@ -269,8 +290,7 @@
           '<label class="field"><span class="label">Von</span><select class="input input-time" name="start">' + U.timeOptions(b.startMinutes) + '</select></label>' +
           '<label class="field"><span class="label">Bis</span><select class="input input-time" name="end">' + endOpts + '</select></label>' +
         '</div>' +
-        '<p class="hint">Sperrblöcke erscheinen grau schraffiert und zeigen freie Planungslücken.</p>' +
-        '<div class="form-actions"><button type="submit" class="btn btn-primary btn-block">' + (isEdit ? 'Speichern' : 'Sperrblock anlegen') + '</button></div>' +
+        '<div class="form-actions"><button type="submit" class="btn btn-primary btn-block">' + (isEdit ? 'Speichern' : 'Anlegen') + '</button></div>' +
         (isEdit ? '<div class="form-secondary"><button type="button" class="btn btn-ghost btn-danger-text" data-act="delete">' + Art.icon('trash') + ' Löschen</button></div>' : '') +
       '</form>';
 
@@ -287,7 +307,7 @@
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       const start = Number(form.start.value), endV = Number(form.end.value);
-      if (endV <= start) { UI.toast('Das Ende muss nach dem Beginn liegen.', { kind: 'warn' }); return; }
+      if (endV <= start) { UI.toast('Ende muss nach Beginn liegen.', { kind: 'warn' }); return; }
       try {
         const saved = Store.saveBlockedTime({
           id: isEdit ? b.id : undefined,
@@ -303,8 +323,8 @@
     });
     if (isEdit) {
       form.querySelector('[data-act="delete"]').addEventListener('click', async () => {
-        const ok = await UI.confirm({ title: 'Sperrblock löschen?', message: '„' + U.esc(b.title) + '“ wird entfernt.', confirmText: 'Löschen', danger: true });
-        if (ok) { Store.deleteBlockedTime(b.id); UI.toast('Sperrblock gelöscht'); if (opts.onDone) opts.onDone(); }
+        const ok = await UI.confirm({ title: 'Sperrblock löschen?', message: '„' + U.esc(b.title) + '“ entfernen?', confirmText: 'Löschen', danger: true });
+        if (ok) { Store.deleteBlockedTime(b.id); UI.toast('Gelöscht'); if (opts.onDone) opts.onDone(); }
       });
     }
     return form;
@@ -320,7 +340,7 @@
     opts = opts || {};
     const tab = opts.tab || 'task';
     UI.openSheet({
-      title: 'Schnellerfassung',
+      title: 'Neu',
       className: 'sheet-form',
       body: UI.segmented('qa', [{ value: 'task', label: 'Aufgabe' }, { value: 'goal', label: 'Ziel' }, { value: 'blocked', label: 'Sperrblock' }], tab, 'seg-tabs') +
         '<div class="qa-panel"></div>',
@@ -328,7 +348,7 @@
         const panel = api.body.querySelector('.qa-panel');
         const show = (which) => {
           if (which === 'goal') {
-            Forms.goalForm(panel, null, { presetParentId: opts.presetParentId, onSaved: (g) => { api.close(); UI.toast('Ziel angelegt'); } });
+            Forms.goalForm(panel, null, { presetParentId: opts.presetParentId, onSaved: () => { api.close(); UI.toast('Ziel angelegt'); } });
           } else if (which === 'blocked') {
             Forms.blockedForm(panel, null, {
               presetDate: opts.placeAt ? opts.placeAt.date : undefined, presetStart: opts.placeAt ? opts.placeAt.start : undefined,
@@ -342,11 +362,11 @@
                 if (opts.placeAt && t.scheduleType !== 'fixed') {
                   try {
                     Store.placeFromTemplate(t.id, opts.placeAt.date, opts.placeAt.start);
-                    UI.toast('„' + t.title + '“ angelegt und um ' + U.fmtTime(opts.placeAt.start) + ' platziert');
+                    UI.toast('Platziert: ' + U.fmtTime(opts.placeAt.start));
                     return;
                   } catch (err) { UI.handleError(err); return; }
                 }
-                UI.toast(t.scheduleType === 'fixed' ? 'Fester Anker-Block angelegt' : 'Aufgabe liegt im Baukasten bereit');
+                UI.toast(t.scheduleType === 'fixed' ? 'Anker angelegt' : 'Im Baukasten bereit');
               }
             });
           }
@@ -362,7 +382,7 @@
     const t = Store.getTemplate(id);
     if (!t) return;
     UI.openSheet({
-      title: 'Aufgabe bearbeiten', className: 'sheet-form',
+      title: 'Aufgabe', className: 'sheet-form',
       onMount(api) {
         Forms.taskForm(api.body, U.clone(t), {
           onSaved: () => { api.close(); UI.toast('Gespeichert'); },
@@ -378,7 +398,7 @@
     const g = Store.getGoal(id);
     if (!g) return;
     UI.openSheet({
-      title: g.parentId ? 'Ziel 2. Ordnung bearbeiten' : 'Ziel 1. Ordnung bearbeiten', className: 'sheet-form',
+      title: g.parentId ? 'Unterziel' : 'Ziel', className: 'sheet-form',
       onMount(api) {
         Forms.goalForm(api.body, U.clone(g), { onSaved: () => { api.close(); UI.toast('Gespeichert'); }, onDone: () => api.close() });
       }
@@ -391,7 +411,7 @@
     const b = Store.S.blocked.get(id);
     if (!b) return;
     UI.openSheet({
-      title: 'Sperrblock bearbeiten', className: 'sheet-form',
+      title: 'Sperrblock', className: 'sheet-form',
       onMount(api) {
         Forms.blockedForm(api.body, U.clone(b), { onSaved: () => { api.close(); UI.toast('Gespeichert'); }, onDone: () => api.close() });
       }

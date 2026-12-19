@@ -36,6 +36,6 @@ Danach startet der Werkstatt-Planer direkt vom Home-Bildschirm im Vollbildmodus 
 
 ## Backup & eigene Grafiken
 
-- **Regelmäßige Sicherung:** Unter **Bilanz → 1-Klick-JSON-Backup → Backup exportieren** kannst du jederzeit eine datierte `.json`-Datei über das iOS-Teilen-Menü in Apple „Dateien“ oder iCloud Drive ablegen und bei Bedarf wieder importieren.
-- **Neustart ohne Demo-Daten:** Unter **Bilanz → Daten & Neustart → „Demo-Daten leeren / Komplett neu starten“** startest du mit einer leeren Werkstatt.
+- **Regelmäßige Sicherung:** Unter **Hub → ⚙ (Einstellungen) → Backup → Export** kannst du jederzeit eine datierte `.json`-Datei über das iOS-Teilen-Menü in Apple „Dateien“ oder iCloud Drive ablegen und bei Bedarf wieder importieren.
+- **Neustart ohne Demo-Daten:** Unter **Hub → ⚙ (Einstellungen) → Daten → „Daten leeren / Neu starten“** startest du mit einer leeren Werkstatt.
 - **Eigene Grafiken:** Alle Dateien im Ordner `./assets/` können bei Bedarf 1:1 durch eigene Grafiken ersetzt werden. Fehlt eine Datei, greift automatisch ein passender SVG-Fallback.

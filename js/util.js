@@ -146,7 +146,7 @@
     });
     return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
   };
-  U.textOn = (hex) => (U.luminance(hex) > 0.28 ? '#1E2A36' : '#FAF7F1');
+  U.textOn = (hex) => (U.luminance(hex) > 0.28 ? '#322D22' : '#FAF9F6');
 
   /* ---------- DOM ---------- */
   U.esc = function (s) {
